@@ -1,0 +1,15 @@
+// npx wrangler deploy 一键发布（会先自动跑 cf/build.mjs 拼静态文件）
+{
+  "name": "qieman-token-bang",
+  "main": "cf/worker.mjs",
+  "compatibility_date": "2026-06-01",
+  "build": { "command": "node cf/build.mjs" },
+  "assets": { "directory": "cf/dist", "binding": "ASSETS", "run_worker_first": ["/api/*", "/i/*"] },
+  "durable_objects": { "bindings": [{ "name": "BANG", "class_name": "Bang" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Bang"] }],
+  "rules": [{ "type": "Text", "globs": ["**/*.sh", "**/*.ps1"], "fallthrough": true }],
+  "routes": [{ "pattern": "bang.xiaochens.com", "custom_domain": true }],
+  "vars": { "PUBLIC_URL": "https://bang.xiaochens.com" },
+  // 老师口令 ADMIN_KEY 用 npx wrangler secret put ADMIN_KEY 设，本机存在 data/key.txt（不进 git）
+  "observability": { "enabled": true }
+}

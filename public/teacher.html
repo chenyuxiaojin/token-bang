@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Token 榜 · 老师页</title>
+<style>
+  :root { --paper: #f6f3ec; --ink: #1c1b19; --mute: #8a857b; --line: #ddd7ca; --accent: #c8452c; --ok: #2f7a4a; }
+  * { box-sizing: border-box; }
+  body { margin: 0 auto; max-width: 1200px; padding: 28px 20px 60px; background: var(--paper); color: var(--ink); font: 15px/1.6 "Source Han Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif; font-variant-numeric: tabular-nums; }
+  h1 { font-size: 28px; font-weight: 900; margin: 0 0 4px; }
+  .sub { color: var(--mute); margin-bottom: 20px; }
+  textarea { width: 100%; height: 90px; font: inherit; padding: 8px; border: 1px solid var(--line); background: #fff; }
+  button { font: inherit; font-weight: 700; padding: 4px 12px; border: 1.5px solid var(--ink); background: transparent; border-radius: 6px; cursor: pointer; }
+  button.pri { background: var(--ink); color: var(--paper); }
+  table { width: 100%; border-collapse: collapse; margin-top: 18px; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 13px; color: var(--mute); }
+  .dev { font-size: 13px; }
+  .ok { color: var(--ok); } .err { color: var(--accent); } .mute { color: var(--mute); }
+  tr.off { opacity: .4; }
+  #msg { margin-left: 10px; color: var(--accent); }
+  .key { display: flex; gap: 8px; } .key input { flex: 1; font: inherit; padding: 6px; }
+</style>
+</head>
+<body>
+<h1>Token 榜 · 老师页</h1>
+<div class="sub" id="sub">榜单：<a href="https://chenyuxiaojin.github.io/token-bang/" target="_blank">chenyuxiaojin.github.io/token-bang</a>（备用 <a href="/" target="_blank">本站首页</a>）</div>
+<div class="key" id="keybox" hidden><input id="key" placeholder="老师口令"><button class="pri" onclick="setKey()">进入</button></div>
+<div id="main" hidden>
+  <p><b>加学员</b>：一行一个名字（重名的会跳过）<span id="msg"></span></p>
+  <textarea id="names"></textarea>
+  <p><button class="pri" onclick="add()">加进名单</button></p>
+  <p class="mute">学员在自己电脑上贴命令：Mac 打开「终端」，Windows 打开「PowerShell」。装好以后每半小时自动报一次，营期结束 3 天后自己卸掉。</p>
+  <table><thead><tr><th>#</th><th>名字</th><th>营期累计</th><th>电脑上报情况</th><th>安装命令</th><th></th></tr></thead><tbody id="tb"></tbody></table>
+</div>
+<script>
+const q = new URLSearchParams(location.search);
+if (q.get('key')) { localStorage.qmTokKey = q.get('key'); history.replaceState(null, '', location.pathname); }
+let KEY = localStorage.qmTokKey || '';
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const ago = t => { const m = Math.round((Date.now() - t) / 6e4); return m < 1 ? '刚刚' : m < 60 ? m + ' 分钟前' : m < 1440 ? Math.round(m / 60) + ' 小时前' : Math.round(m / 1440) + ' 天前'; };
+const NAMES = { codex: 'Codex', antigravity: '反重力', gemini: 'Gemini', grok: 'Grok 命令行', grokbot: 'Grok Bot' };
+const cmdMac = s => `curl -fsSL ${location.origin}/i/${s.code} | bash`, cmdWin = s => `irm ${location.origin}/i/${s.code}.ps1 | iex`;
+async function api(p, body) {
+  const r = await fetch('/api/t/' + p, { method: body ? 'POST' : 'GET', headers: { 'x-key': KEY, 'content-type': 'application/json' }, body: body && JSON.stringify(body) });
+  const j = await r.json(); if (r.status === 401) { localStorage.removeItem('qmTokKey'); KEY = ''; show(); } if (!r.ok) throw new Error(j.error || '出错了'); return j;
+}
+function show() { $('keybox').hidden = !!KEY; $('main').hidden = !KEY; if (KEY) load(); }
+function setKey() { KEY = $('key').value.trim(); localStorage.qmTokKey = KEY; show(); }
+async function copy(t, b) { await navigator.clipboard.writeText(t); const o = b.textContent; b.textContent = '已复制'; setTimeout(() => b.textContent = o, 1200); }
+async function load() {
+  const j = await api('list'); window.S = j.students;
+  $('tb').innerHTML = j.students.map((s, i) => {
+    const byDev = {}; for (const d of s.devices) (byDev[d.device] ||= []).push(d);
+    const dev = Object.entries(byDev).map(([id, ds]) => {
+      const t = Math.max(...ds.map(d => d.ts)), got = ds.filter(d => d.status === 'ok').map(d => NAMES[d.tool]), err = ds.filter(d => d.status === 'error');
+      return `<div class="dev">${esc(ds[0].os)} · ${ago(t)} · ${got.length ? `<span class="ok">${got.join('、')}</span>` : '<span class="mute">都是 0</span>'}${err.length ? ` <span class="err" title="${esc(err.map(d => d.detail).join('\n'))}">${err.map(d => NAMES[d.tool]).join('、')} 读不出</span>` : ''}</div>`;
+    }).join('') || '<span class="err">还没装</span>';
+    return `<tr class="${s.active ? '' : 'off'}"><td>${i + 1}</td><td><b>${esc(s.name)}</b></td><td>${(s.total / 1e4).toFixed(1)} 万</td><td>${dev}</td>
+      <td>${s.active ? `<button onclick="copy(cmdMac(S[${i}]),this)">Mac</button> <button onclick="copy(cmdWin(S[${i}]),this)">Windows</button>` : ''}</td>
+      <td>${s.active ? `<button onclick="rm(${s.id},'${esc(s.name)}')">移出</button>` : `<button onclick="re('${esc(s.name)}')">放回</button>`}</td></tr>`;
+  }).join('');
+}
+async function add() { try { const j = await api('add', { names: $('names').value }); $('msg').textContent = j.msg; $('names').value = ''; load(); } catch (e) { $('msg').textContent = e.message; } }
+async function rm(id, n) { if (confirm(`把 ${n} 移出榜单？他电脑还会接着报，但不算了；放回来自动恢复`)) { await api('remove', { id }); load(); } }
+async function re(n) { await api('add', { names: n }); load(); }
+show(); setInterval(() => KEY && load(), 60e3);
+</script>
+</body>
+</html>

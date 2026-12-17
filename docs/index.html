@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Token 榜 · 第三期纸巾 IP 课</title>
+<style>
+  :root { --paper: #f6f3ec; --ink: #1c1b19; --mute: #8a857b; --line: #ddd7ca; --accent: #c8452c; --bar: #e7e1d3; }
+  * { box-sizing: border-box; margin: 0; }
+  html { background: var(--paper); color: var(--ink); font-family: "Source Han Sans SC", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif; font-variant-numeric: tabular-nums; }
+  body { max-width: 1280px; margin: 0 auto; padding: clamp(20px, 4vw, 56px) clamp(16px, 4vw, 64px) 40px; }
+  header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px 32px; border-bottom: 3px solid var(--ink); padding-bottom: 18px; }
+  h1 { font-size: clamp(30px, 4.6vw, 60px); font-weight: 900; letter-spacing: .02em; line-height: 1.1; }
+  h1 small { display: block; font-size: .36em; font-weight: 700; color: var(--mute); letter-spacing: .08em; margin-bottom: 8px; }
+  .meta { text-align: right; color: var(--mute); font-size: 15px; line-height: 1.7; }
+  .meta b { color: var(--ink); font-size: 22px; font-weight: 900; }
+  nav { display: flex; gap: 8px; margin: 22px 0 10px; }
+  nav button { font: inherit; font-size: 17px; font-weight: 700; padding: 8px 18px; border: 2px solid var(--ink); background: transparent; color: var(--ink); border-radius: 999px; cursor: pointer; }
+  nav button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+  ol { list-style: none; padding: 0; }
+  li { display: grid; grid-template-columns: 3.2em minmax(5em, 9em) 1fr 6.5em; align-items: center; gap: 0 18px; padding: 12px 0; border-bottom: 1px solid var(--line); transition: transform .5s; }
+  .rk { font-size: 26px; font-weight: 900; text-align: center; }
+  .nm { font-size: 24px; font-weight: 900; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bar { height: 14px; background: var(--bar); border-radius: 7px; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--ink); border-radius: 7px; transition: width .8s ease; }
+  .tl { grid-column: 3; font-size: 13px; color: var(--mute); margin-top: 6px; }
+  .num { font-size: 26px; font-weight: 900; text-align: right; min-width: 4.5em; }
+  .num small { font-size: 14px; font-weight: 700; color: var(--mute); margin-left: 2px; }
+  li.top .rk { color: var(--accent); font-size: 34px; }
+  li.top .bar i { background: var(--accent); }
+  li.top .nm, li.top .num { font-size: 30px; }
+  li.zero { color: var(--mute); }
+  li.zero .rk, li.zero .nm, li.zero .num { font-size: 20px; font-weight: 700; }
+  .empty { padding: 60px 0; text-align: center; color: var(--mute); font-size: 20px; }
+  footer { margin-top: 28px; color: var(--mute); font-size: 13px; line-height: 1.8; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+  @media (max-width: 640px) {
+    li { grid-template-columns: 2.2em 1fr auto; }
+    .bar { grid-column: 2 / 4; grid-row: 2; margin-top: 8px; }
+    .tl { grid-column: 2 / 4; grid-row: 3; }
+    .nm, li.top .nm { font-size: 20px; } .num, li.top .num { font-size: 20px; } .rk, li.top .rk { font-size: 20px; }
+    .meta { text-align: left; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1><small>第三期纸巾 IP 课</small>Token 榜</h1>
+  <div class="meta" id="meta">正在取数…</div>
+</header>
+<nav id="tabs">
+  <button data-v="total" aria-pressed="true">总榜</button>
+  <button data-v="today" aria-pressed="false">今天</button>
+  <button data-v="yday" aria-pressed="false">昨天</button>
+</nav>
+<ol id="list"></ol>
+<footer>
+  <span>只算电脑上 Codex、反重力、Gemini 命令行、Grok 的用量（新输入 + 输出），Claude 不算。学员电脑每半小时自动报一次。</span>
+  <span>做榜：陈与小金</span>
+</footer>
+<script>
+const API = location.hostname.endsWith('github.io') ? 'https://bang.xiaochens.com' : '';
+let data = null, view = 'total';
+const $ = id => document.getElementById(id);
+const wan = n => n >= 1e8 ? (n / 1e8).toFixed(2) + '<small>亿</small>' : (n / 1e4).toFixed(n >= 1e6 ? 0 : 1) + '<small>万</small>';
+const md = d => +d.slice(5, 7) + '-' + +d.slice(8);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const addDays = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+
+function render() {
+  if (!data) return;
+  const { start, end, today } = data;
+  const dayN = Math.round((Date.parse(today) - Date.parse(start)) / 864e5) + 1, total = Math.round((Date.parse(end) - Date.parse(start)) / 864e5) + 1;
+  const when = today < start ? `${md(start)} 开始` : today > end ? '已收榜' : `第 <b>${dayN}</b> / ${total} 天`;
+  const up = data.updated ? new Date(data.updated).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) : '–';
+  $('meta').innerHTML = `${when}<br>${md(start)} → ${md(end)} · 最近一次上报 ${up}`;
+  const day = view === 'today' ? today : view === 'yday' ? addDays(today, -1) : null;
+  $('tabs').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === view));
+  const rows = data.rows.map(r => ({ ...r, v: day ? r.days[day] || 0 : r.total })).sort((a, b) => b.v - a.v || a.name.localeCompare(b.name, 'zh'));
+  if (!rows.length) { $('list').innerHTML = '<div class="empty">名单还没录</div>'; return; }
+  const max = rows[0].v || 1; let rank = 0, prev = -1;
+  $('list').innerHTML = rows.map((r, i) => {
+    if (r.v !== prev) { rank = i + 1; prev = r.v; }
+    const tools = day ? '' : Object.entries(r.tools).filter(([, t]) => t > 0).sort((a, b) => b[1] - a[1]).map(([k, t]) => `${data.tools[k] || k} ${(t / 1e4).toFixed(1)} 万`).join(' · ');
+    const cls = r.v <= 0 ? 'zero' : rank <= 3 ? 'top' : '';
+    return `<li class="${cls}"><span class="rk">${r.v > 0 ? rank : '–'}</span><span class="nm">${esc(r.name)}</span>
+      <span class="bar"><i style="width:${(r.v / max * 100).toFixed(1)}%"></i></span><span class="num">${r.v > 0 ? wan(r.v) : '0'}</span>${tools ? `<span class="tl">${tools}</span>` : ''}</li>`;
+  }).join('');
+}
+async function load() {
+  try { const r = await fetch(API + '/api/board', { cache: 'no-store' }); if (r.ok) { data = await r.json(); render(); } }
+  catch (_) { if (!data) $('meta').textContent = '连不上服务器，过一会儿自己再试'; }
+}
+$('tabs').onclick = e => { const v = e.target.dataset?.v; if (v) { view = v; render(); } };
+load(); setInterval(load, 60e3);
+</script>
+</body>
+</html>
