@@ -74,6 +74,8 @@ export function createApp(o) {
     const s = get('SELECT * FROM students WHERE code=? AND active=1', q('code')) || bad('上报码不对，找老师重新拿安装命令', 401);
     const tool = q('tool'), device = q('device').replace(/[^\w.-]/g, '').slice(0, 40) || 'unknown', sys = q('os').replace(/[^\w.-]/g, '').slice(0, 20);
     if (!TOOLS[tool]) bad('不认识的工具');
+    // 一个人最多认 4 台电脑：上报码在学员手里，防止拿它冒充一堆新设备刷数
+    if (!get('SELECT 1 FROM devices WHERE sid=? AND device=?', s.id, device) && get('SELECT COUNT(DISTINCT device) n FROM devices WHERE sid=?', s.id).n >= 4) bad('这个人已经有 4 台电脑在报了，找老师', 403);
     const raw = await readText(req, 3e6);
     let status = 'missing', detail = '', sum = 0, n = 0;
     if (tool === 'grokbot' && q('found') !== '0') {
@@ -82,7 +84,7 @@ export function createApp(o) {
       let u = null; try { const r = JSON.parse(raw).value.reading; u = { pct: +r.usage.percentUsed, reset: +r.usage.nextResetMs, at: +r.readAtMs, plan: String(r.usage.unifiedPlanName || '').toLowerCase() }; } catch (_) {}
       const tier = GB_TIER[u?.plan] || 4, planName = GB_TIER[u?.plan] ? u.plan[0].toUpperCase() + u.plan.slice(1) : 'Premium（没读出档位）';
       const acct = 'gb-' + q('acct').replace(/[^\w]/g, '').slice(0, 16);
-      if (!u || ![u.pct, u.reset, u.at].every(Number.isFinite) || u.pct < 0 || u.pct > 1000) { status = 'error'; detail = 'Grok Bot 的额度记录读不出来'; }
+      if (!u || ![u.pct, u.reset, u.at].every(Number.isFinite) || u.pct < 0 || u.pct > 100 || (!get("SELECT 1 FROM gb_last WHERE sid=? AND acct=?", s.id, acct) && get("SELECT COUNT(*) n FROM gb_last WHERE sid=?", s.id).n >= 3)) { status = 'error'; detail = 'Grok Bot 的额度记录读不出来'; }
       else {
         const last = get('SELECT * FROM gb_last WHERE sid=? AND acct=?', s.id, acct);
         if (!last || u.at > last.at) {
